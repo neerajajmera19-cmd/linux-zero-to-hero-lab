@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Linux Zero-to-Hero Lab (RHEL 9 Edition)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background-color: #090d11;
+      color: #e6edf3;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+    .font-mono { font-family: 'JetBrains Mono', monospace; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0d1117; }
+    ::-webkit-scrollbar-thumb { background: #26313d; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #10b981; }
+    .terminal-shadow { box-shadow: 0 0 0 1px rgba(16,185,129,0.2), 0 12px 30px rgba(0,0,0,0.55); }
+    .glass { background: rgba(17, 24, 32, 0.92); backdrop-filter: blur(8px); }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in { animation: fadeSlide 0.25s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#090d11] text-slate-200 selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Header Bar -->
+  <header class="sticky top-0 z-30 glass border-b border-slate-800/90 px-3 sm:px-5 py-2.5">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2.5">
+      <!-- Left: Brand + Episode Drawer Toggle -->
+      <div class="flex items-center gap-2.5">
+        <button id="open-sidebar-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span>Episodes</span>
+        </button>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">Linux Zero-to-Hero Lab</h1>
+            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-red-500/15 text-red-400 border border-red-500/30">RHEL 9 Edition</span>
+          </div>
+          <div class="text-[11px] text-slate-400 flex items-center gap-2">
+            <span>Player: <strong class="text-emerald-400">Neeraj</strong></span>
+            <span>•</span>
+            <span id="streak-badge" class="text-amber-400 font-medium">🔥 1 Day Streak</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Middle: XP Bar & Level -->
+      <div class="flex-1 min-w-[200px] max-w-md mx-2">
+        <div class="flex items-center justify-between text-[11px] mb-1">
+          <span id="level-rank" class="font-semibold text-emerald-400">Lvl 1: Terminal Texter</span>
+          <span id="xp-text" class="font-mono text-slate-300">0 / 28,000 XP</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden border border-slate-700/70">
+          <div id="xp-bar" class="h-full bg-gradient-to-r from-emerald-600 via-emerald-400 to-teal-300 transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Right: Badges, Revision Filter, Reset -->
+      <div class="flex items-center gap-2">
+        <div class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-xs flex items-center gap-1.5" title="Unlocked Badges">
+          <span>🏆</span>
+          <span id="badges-count" class="font-mono font-semibold text-amber-300">0</span>
+        </div>
+        <button id="revision-filter-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-300 flex items-center gap-1 transition" title="Show bookmarked Needs Revision episodes">
+          <span>⭐</span>
+          <span class="hidden sm:inline">Revision</span>
+          <span id="revision-count" class="font-mono text-[10px] px-1.5 rounded bg-slate-800 text-amber-300">0</span>
+        </button>
+        <button id="reset-progress-btn" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-red-950/60 border border-slate-700 hover:border-red-500/40 text-xs font-medium text-slate-400 hover:text-red-300 transition">
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Episode Picker Drawer / Modal -->
+  <div id="sidebar-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-xs z-40 hidden"></div>
+  <aside id="episode-sidebar" class="fixed top-0 left-0 h-full w-full max-w-sm bg-[#0d1218] border-r border-slate-800 z-50 transform -translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+      <div>
+        <h2 class="text-sm font-bold text-white">All 4 Seasons • 28 Episodes</h2>
+        <p class="text-[11px] text-slate-400">Jump freely to any RHEL 9 lab</p>
+      </div>
+      <button id="close-sidebar-btn" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">✕</button>
+    </div>
+    <div class="px-4 py-2 border-b border-slate-800/80 flex items-center justify-between text-xs">
+      <label class="flex items-center gap-2 cursor-pointer text-slate-300">
+        <input id="sidebar-revision-only" type="checkbox" class="accent-amber-400 rounded">
+        <span>Show "Needs Revision" only</span>
+      </label>
+      <span id="completed-ep-count" class="font-mono text-emerald-400">0/28 Done</span>
+    </div>
+    <div id="sidebar-episodes-list" class="flex-1 overflow-y-auto p-3 space-y-4"></div>
+  </aside>
+
+  <!-- Reset Confirm Modal (No browser confirm/alert) -->
+  <div id="reset-modal" class="fixed inset-0 bg-black/75 z-50 hidden items-center justify-center p-4">
+    <div class="bg-[#111820] border border-slate-700 rounded-xl max-w-sm w-full p-5 shadow-2xl">
+      <h3 class="text-base font-bold text-white mb-1">Reset All Progress?</h3>
+      <p class="text-xs text-slate-400 mb-4">This will clear your XP, badges, completed episodes, bookmarks, and reset the virtual filesystem back to default.</p>
+      <div class="flex justify-end gap-2">
+        <button id="cancel-reset-btn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200">Cancel</button>
+        <button id="confirm-reset-btn" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white">Yes, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-2.5 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+
+    <!-- Left Panel: Interactive Simulated RHEL 9 Terminal -->
+    <section class="lg:col-span-6 flex flex-col min-h-[460px] lg:h-[calc(100vh-88px)] bg-[#070a0d] border border-slate-800 rounded-xl overflow-hidden terminal-shadow">
+      <!-- Terminal Chrome -->
+      <div class="bg-[#121821] px-3 py-2 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="flex gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500/80"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500/80"></span>
+          </div>
+          <span id="terminal-title" class="ml-2 text-[11px] font-mono text-slate-300">neeraj@rhel9: ~</span>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] font-mono text-slate-400">
+          <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-800">Tab</span>
+          <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-800">↑/↓</span>
+          <span class="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-800">Ctrl+L</span>
+          <button id="clear-term-btn" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 transition">clear</button>
+        </div>
+      </div>
+
+      <!-- Terminal Output -->
+      <div id="terminal-output" class="flex-1 overflow-y-auto p-3 sm:p-4 font-mono text-xs sm:text-[13px] leading-relaxed space-y-1 cursor-text"></div>
+
+      <!-- Terminal Input Line -->
+      <div class="border-t border-slate-800/80 bg-[#0a0f14] px-3 py-2.5 flex items-center gap-2 font-mono text-xs sm:text-[13px]">
+        <span id="terminal-prompt" class="text-emerald-400 font-semibold whitespace-nowrap shrink-0">[neeraj@rhel9 ~]$</span>
+        <input
+          id="terminal-input"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="Type a Linux command (e.g. pwd, ls, whoami)..."
+          class="flex-1 bg-transparent text-slate-100 placeholder-slate-600 focus:outline-none min-w-0"
+        />
+      </div>
+    </section>
+
+    <!-- Right Panel: 4 Interactive Tabs -->
+    <section class="lg:col-span-6 flex flex-col min-h-[500px] lg:h-[calc(100vh-88px)] bg-[#0f151d] border border-slate-800 rounded-xl overflow-hidden">
+      <!-- Tabs Navigation -->
+      <div class="flex border-b border-slate-800 bg-[#121923] overflow-x-auto">
+        <button data-tab="mission" class="tab-btn flex-1 min-w-[110px] py-2.5 px-2 text-xs font-semibold border-b-2 border-emerald-400 text-emerald-400 bg-emerald-500/5 transition">🎯 Mission</button>
+        <button data-tab="files" class="tab-btn flex-1 min-w-[110px] py-2.5 px-2 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">📁 Live Files</button>
+        <button data-tab="cheatsheet" class="tab-btn flex-1 min-w-[125px] py-2.5 px-2 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">📘 Cheat Sheet</button>
+        <button data-tab="interview" class="tab-btn flex-1 min-w-[130px] py-2.5 px-2 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition">🩺 Q&amp;A / Doctor</button>
+      </div>
+
+      <!-- Tab Content Area -->
+      <div class="flex-1 overflow-y-auto p-3.5 sm:p-4">
+        <!-- Tab 1: Mission / Quest -->
+        <div id="tab-mission" class="tab-panel space-y-4"></div>
+
+        <!-- Tab 2: Live Files Explorer -->
+        <div id="tab-files" class="tab-panel hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-slate-400">Path:</span>
+              <span id="explorer-path" class="font-mono text-emerald-400 font-semibold">/home/neeraj</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="explorer-toggle-root" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-slate-200">View ~</button>
+              <label class="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer bg-slate-800/80 px-2 py-1 rounded border border-slate-700">
+                <input id="show-hidden-toggle" type="checkbox" class="accent-emerald-400">
+                <span>Show Hidden (.*)</span>
+              </label>
+            </div>
+          </div>
+          <div id="explorer-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+          <div id="explorer-empty" class="hidden text-center py-8 text-xs text-slate-500">Directory is empty.</div>
+        </div>
+
+        <!-- Tab 3: Cheat Sheet & RHEL 9 vs Ubuntu -->
+        <div id="tab-cheatsheet" class="tab-panel hidden space-y-4">
+          <div class="bg-[#141c26] border border-slate-700/80 rounded-xl p-3.5">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2">RHEL 9 vs Ubuntu Quick Map</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-700 text-slate-400">
+                    <th class="py-1.5 pr-2">Task</th>
+                    <th class="py-1.5 px-2 text-red-400">RHEL 9 (Grras/Prod)</th>
+                    <th class="py-1.5 pl-2 text-amber-300">Ubuntu (YouTube)</th>
+                  </tr>
+                </thead>
+                <tbody class="font-mono text-[11px] divide-y divide-slate-800/80">
+                  <tr><td class="py-1.5 pr-2 font-sans text-slate-300">Package Manager</td><td class="py-1.5 px-2 text-emerald-300">dnf install</td><td class="py-1.5 pl-2 text-slate-400">apt install</td></tr>
+                  <tr><td class="py-1.5 pr-2 font-sans text-slate-300">Firewall</td><td class="py-1.5 px-2 text-emerald-300">firewall-cmd</td><td class="py-1.5 pl-2 text-slate-400">ufw</td></tr>
+                  <tr><td class="py-1.5 pr-2 font-sans text-slate-300">Web Server</td><td class="py-1.5 px-2 text-emerald-300">httpd</td><td class="py-1.5 pl-2 text-slate-400">apache2</td></tr>
+                  <tr><td class="py-1.5 pr-2 font-sans text-slate-300">MAC Security</td><td class="py-1.5 px-2 text-emerald-300">SELinux</td><td class="py-1.5 pl-2 text-slate-400">AppArmor</td></tr>
+                  <tr><td class="py-1.5 pr-2 font-sans text-slate-300">User Create</td><td class="py-1.5 px-2 text-emerald-300">useradd</td><td class="py-1.5 pl-2 text-slate-400">adduser</td></tr>
+                  <tr><td class="py-1.5 pr-2 font-sans text-slate-300">Admin Group</td><td class="py-1.5 px-2 text-emerald-300">wheel</td><td class="py-1.5 pl-2 text-slate-400">sudo</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">Your Unlocked Commands</h3>
+            <div id="cheatsheet-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Interview Q&A & Error Doctor -->
+        <div id="tab-interview" class="tab-panel hidden space-y-4">
+          <div id="interview-qa-container" class="space-y-2.5"></div>
+          <div class="pt-2 border-t border-slate-800">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400">🩺 Error Doctor Drills (+100 XP each)</h3>
+            </div>
+            <div id="error-doctor-container" class="space-y-3"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+  (function() {
+    'use strict';
+
+    const STORAGE_KEY = 'linux_hero_rhel9_v1';
+
+    // --- Default Virtual Filesystem ---
+    function createDefaultFS() {
+      return {
+        '/': { type: 'dir', perms: 'drwxr-xr-x', owner: 'root', group: 'root', children: ['home', 'etc', 'var', 'tmp', 'dev'] },
+        '/home': { type: 'dir', perms: 'drwxr-xr-x', owner: 'root', group: 'root', children: ['neeraj'] },
+        '/home/neeraj': { type: 'dir', perms: 'drwx------', owner: 'neeraj', group: 'neeraj', children: ['Desktop', 'Documents', 'Downloads', 'Pictures', '.bashrc', '.secret'] },
+        '/home/neeraj/Desktop': { type: 'dir', perms: 'drwxr-xr-x', owner: 'neeraj', group: 'neeraj', children: [] },
+        '/home/neeraj/Documents': { type: 'dir', perms: 'drwxr-xr-x', owner: 'neeraj', group: 'neeraj', children: ['notes.txt', 'server.log', 'fruits.txt'] },
+        '/home/neeraj/Downloads': { type: 'dir', perms: 'drwxr-xr-x', owner: 'neeraj', group: 'neeraj', children: [] },
+        '/home/neeraj/Pictures': { type: 'dir', perms: 'drwxr-xr-x', owner: 'neeraj', group: 'neeraj', children: [] },
+        '/home/neeraj/.bashrc': { type: 'file', perms: '-rw-r--r--', owner: 'neeraj', group: 'neeraj', content: '# .bashrc for neeraj\nalias ll="ls -la"' },
+        '/home/neeraj/.secret': { type: 'file', perms: '-rw-------', owner: 'neeraj', group: 'neeraj', content: 'RHEL9_LAB_TOKEN=hero_2027' },
+        '/home/neeraj/Documents/notes.txt': { type: 'file', perms: '-rw-r--r--', owner: 'neeraj', group: 'neeraj', content: 'RHEL 9 Lab Notes\nAlways check systemctl status\nUse firewall-cmd for ports\nPractice daily for 6 months!' },
+        '/home/neeraj/Documents/server.log': { type: 'file', perms: '-rw-r--r--', owner: 'neeraj', group: 'neeraj', content: 'INFO Server started\nWARN High memory usage\nERROR httpd permission denied\nINFO Backup completed\nERROR firewall blocked port 80\nINFO SSH login accepted' },
+        '/home/neeraj/Documents/fruits.txt': { type: 'file', perms: '-rw-r--r--', owner: 'neeraj', group: 'neeraj', content: 'banana\napple\norange\napple\nmango\nbanana\napple' },
+        '/etc': { type: 'dir', perms: 'drwxr-xr-x', owner: 'root', group: 'root', children: ['passwd', 'group', 'fstab', 'hosts'] },
+        '/etc/passwd': { type: 'file', perms: '-rw-r--r--', owner: 'root', group: 'root', content: 'root:x:0:0:root:/root:/bin/bash\nneeraj:x:1000:1000:Neeraj:/home/neeraj:/bin/bash\napache:x:48:48:Apache:/usr/share/httpd:/sbin/nologin' },
+        '/etc/group': { type: 'file', perms: '-rw-r--r--', owner: 'root', group: 'root', children: null, content: 'root:x:0:\nwheel:x:10:neeraj\nneeraj:x:1000:\ndevops:x:1005:neeraj' },
+        '/etc/fstab': { type: 'file', perms: '-rw-r--r--', owner: 'root', group: 'root', content: 'UUID=rhel9-root / xfs defaults 0 0\nUUID=data-01 /mnt/data xfs defaults,nofail 0 2' },
+        '/etc/hosts': { type: 'file', perms: '-rw-r--r--', owner: 'root', group: 'root', content: '127.0.0.1 localhost\n192.168.1.10 rhel9.local' },
+        '/var': { type: 'dir', perms: 'drwxr-xr-x', owner: 'root', group: 'root', children: ['log', 'www'] },
+        '/var/log': { type: 'dir', perms: 'drwxr-xr-x', owner: 'root', group: 'root', children: ['messages'] },
+        '/var/log/messages': { type: 'file', perms: '-rw-------', owner: 'root', group: 'root', content: 'Jan 01 10:00:01 rhel9 systemd: Started httpd.service\nJan 01 10:05:12 rhel9 sshd: Accepted publickey for neeraj' },
+        '/var/www': { type: 'dir', perms: 'drwxr-xr-x', owner: 'root', group: 'root', children: ['html'] },
+        '/var/www/html': { type: 'dir', perms: 'drwxr-xr-x', owner: 'root', group: 'root', children: ['index.html'] },
+        '/var/www/html/index.html': { type: 'file', perms: '-rw-r--r--', owner: 'root', group: 'root', content: '<h1>Welcome to RHEL 9 Web Server</h1>' },
+        '/tmp': { type: 'dir', perms: 'drwxrwxrwt', owner: 'root', group: 'root', children: [] },
+        '/dev': { type: 'dir', perms: 'drwxr-xr-x', owner: 'root', group: 'root', children: ['sdb1'] },
+        '/dev/sdb1': { type: 'file', perms: 'brw-rw----', owner: 'root', group: 'disk', content: 'BLOCK_DEVICE_10G_XFS' }
+      };
+    }
+
+    // --- All 4 Seasons, 28 Episodes Data ---
+    const RANKS = [
+      'Terminal Texter','Path Explorer','Folder Builder','Text Crafter','File Mover',
+      'Safe Cleaner','Shortcut Ninja','Log Reader','File Detective','Pipe Master',
+      'Perm Reader','Chmod Guardian','User Manager','Sudo Captain','DNF Specialist',
+      'Season 2 Hero','Net Scout','Firewall Guard','Systemd Pilot','Log Sleuth',
+      'SELinux Tamer','SSH Ranger','Resource Watcher','Backup Keeper','Bash Scripter',
+      'Storage Engineer','Container Cadet','RHEL 9 Architect'
+    ];
+
+    const EPISODES = [
+      // SEASON 1 (10 Episodes | 0 - 10,000 XP)
+      {
+        id: 1, season: 1, title: 'First Contact', badge: 'First Prompt',
+        summary: 'Terminal se darna band karo! Pehle 3 basic commands: kaun ho (whoami), kahan ho (pwd), aur kya rakha hai (ls).',
+        flags: [{ flag: 'ls -a', desc: 'Hidden files (jo dot . se shuru hoti hain) bhi dikhata hai.' }],
+        tasks: [
+          { text: 'Check your username using `whoami`', cmd: 'whoami', xp: 200, hint: 'Bas type karein: whoami aur Enter dabayein.' },
+          { text: 'Print your current working directory (`pwd`)', cmd: 'pwd', xp: 200, hint: 'Type karein: pwd (Present Working Directory).' },
+          { text: 'List all files including hidden ones (`ls -a`)', cmd: 'ls -a', xp: 250, hint: 'Hidden files dekhne ke liye: ls -a' }
+        ],
+        boss: {
+          q: 'Which command shows your current full directory path in Linux?',
+          options: ['A) ls', 'B) pwd', 'C) whoami'],
+          answer: 1, xp: 350
+        },
+        english: 'I use pwd to print my current working directory and ls -a to list all files including hidden ones.',
+        qa: [
+          { q: 'What does the ~ symbol mean in the Linux prompt?', a: 'It represents the current user’s home directory (e.g., /home/neeraj).' },
+          { q: 'Are typos dangerous in whoami, pwd, or ls?', a: 'No, Linux safely returns "command not found" without changing any files.' }
+        ]
+      },
+      {
+        id: 2, season: 1, title: 'Moving Like a Pro', badge: 'Path Explorer',
+        summary: 'Folders ke andar-bahar jump karna seekho: `cd`, `cd ..` (ek step peeche), `cd ~` (ghar wapas), aur `cd -` (pichli jagah).',
+        flags: [{ flag: 'cd ..', desc: 'Ek level upar (parent folder) jaane ke liye.' }, { flag: 'cd -', desc: 'Turant pichle visited folder mein wapas jaane ke liye.' }],
+        tasks: [
+          { text: 'Enter the Documents folder (`cd Documents`)', cmd: 'cd Documents', xp: 200, hint: 'Type karein: cd Documents' },
+          { text: 'Go back one level (`cd ..`)', cmd: 'cd ..', xp: 200, hint: 'Ek folder peeche jaane ke liye: cd ..' },
+          { text: 'Jump straight home (`cd ~`) or toggle back (`cd -`)', cmd: /^cd\s*(~|-|\/home\/neeraj)?$/, xp: 250, hint: 'Try karein: cd - ya cd ~' }
+        ],
+        boss: { q: 'Which command takes you back to the previous directory you visited?', options: ['A) cd ..', 'B) cd -', 'C) cd /'], answer: 1, xp: 350 },
+        english: 'I can move between directories quickly using relative paths, cd .. to go up, and cd - to switch back.',
+        qa: [
+          { q: 'Difference between absolute and relative path?', a: 'Absolute starts from / (root), e.g., /etc/hosts. Relative starts from your current directory.' }
+        ]
+      },
+      {
+        id: 3, season: 1, title: 'Building Files & Folders', badge: 'Folder Builder',
+        summary: 'Apne project folders aur empty files banao `mkdir`, `mkdir -p`, aur `touch` ke saath.',
+        flags: [{ flag: 'mkdir -p', desc: 'Parent aur nested folders ek hi command mein bana deta hai.' }],
+        tasks: [
+          { text: 'Create a folder named `lab` (`mkdir lab`)', cmd: /^mkdir\s+lab$/, xp: 200, hint: 'Type karein: mkdir lab' },
+          { text: 'Create nested folders (`mkdir -p app/config/logs`)', cmd: /^mkdir\s+-p\s+app\/config\/logs$/, xp: 250, hint: 'Type karein: mkdir -p app/config/logs' },
+          { text: 'Create an empty file (`touch info.txt`)', cmd: /^touch\s+info\.txt$/, xp: 200, hint: 'Type karein: touch info.txt' }
+        ],
+        boss: { q: 'Which flag lets mkdir create parent directories as needed?', options: ['A) -r', 'B) -p', 'C) -f'], answer: 1, xp: 350 },
+        english: 'I use mkdir -p to create nested directory structures safely and touch to create empty files.',
+        qa: [
+          { q: 'What happens if you run touch on an existing file?', a: 'It does not erase the content; it only updates the file’s access/modification timestamp.' }
+        ]
+      },
+      {
+        id: 4, season: 1, title: 'Writing & Reading Text', badge: 'Text Crafter',
+        summary: '`echo` se text likho, `>` se overwrite aur `>>` se append (neeche jodna) seekho, phir `cat` se padho.',
+        flags: [{ flag: '>', desc: 'File ko overwrite (purana data replace) karta hai.' }, { flag: '>>', desc: 'File ke end mein naya text append karta hai.' }],
+        tasks: [
+          { text: 'Write text using overwrite (`echo "Hello RHEL" > hello.txt`)', cmd: /^echo\s+.+>\s*hello\.txt$/, xp: 200, hint: 'Type: echo "Hello RHEL" > hello.txt' },
+          { text: 'Append a second line (`echo "Day 1" >> hello.txt`)', cmd: /^echo\s+.+>>\s*hello\.txt$/, xp: 250, hint: 'Double arrow >> use karein: echo "Day 1" >> hello.txt' },
+          { text: 'Read the file using `cat hello.txt`', cmd: /^cat\s+hello\.txt$/, xp: 200, hint: 'Type: cat hello.txt' }
+        ],
+        boss: { q: 'Which redirection operator appends text without erasing old content?', options: ['A) >', 'B) >>', 'C) <'], answer: 1, xp: 350 },
+        english: 'I use > to redirect and overwrite output, and >> to append new lines safely without losing existing data.',
+        qa: [
+          { q: 'What is the overwrite trap?', a: 'Using a single > on a file erases everything already inside that file immediately.' }
+        ]
+      },
+      {
+        id: 5, season: 1, title: 'Copy, Move & Rename', badge: 'File Mover',
+        summary: '`cp` se copy, `cp -r` se folder copy, aur `mv` se move ya rename karna seekho.',
+        flags: [{ flag: 'cp -r', desc: 'Recursive copy: poore folder aur uske andar ki files ko copy karta hai.' }, { flag: 'cp -i', desc: 'Overwrite karne se pehle confirmation poochhta hai.' }],
+        tasks: [
+          { text: 'Copy a file (`cp hello.txt backup.txt`)', cmd: /^cp\s+hello\.txt\s+backup\.txt$/, xp: 200, hint: 'Type: cp hello.txt backup.txt' },
+          { text: 'Copy folder recursively (`cp -r lab lab_copy`)', cmd: /^cp\s+-r\s+lab\s+lab_copy$/, xp: 250, hint: 'Type: cp -r lab lab_copy' },
+          { text: 'Rename file (`mv backup.txt old.txt`)', cmd: /^mv\s+backup\.txt\s+old\.txt$/, xp: 200, hint: 'Type: mv backup.txt old.txt' }
+        ],
+        boss: { q: 'In Linux, which command is used to rename a file?', options: ['A) ren', 'B) rename', 'C) mv'], answer: 2, xp: 350 },
+        english: 'I use cp -r to copy directories recursively and mv both to move and rename files.',
+        qa: [
+          { q: 'Why use cp -i when copying to production?', a: 'Interactive mode warns you before silently overwriting an existing file.' }
+        ]
+      },
+      {
+        id: 6, season: 1, title: 'Safe Cleanup', badge: 'Safe Cleaner',
+        summary: 'Linux mein Recycle Bin nahi hota! Isliye `rm -i`, `rmdir`, aur `rm -r` ko hamesha dhyan se use karo.',
+        flags: [{ flag: 'rm -i', desc: 'Delete karne se pehle confirmation mangta hai (safe habit).' }, { flag: 'rmdir', desc: 'Sirf khaali (empty) folders delete karta hai.' }],
+        tasks: [
+          { text: 'Remove file safely (`rm -i old.txt`)', cmd: /^rm\s+-i\s+old\.txt$/, xp: 200, hint: 'Type: rm -i old.txt' },
+          { text: 'Remove empty folder (`rmdir lab_copy`)', cmd: /^rmdir\s+lab_copy$/, xp: 250, hint: 'Type: rmdir lab_copy' },
+          { text: 'Verify remaining files (`ls`)', cmd: /^ls(\s+.*)?$/, xp: 200, hint: 'Type: ls' }
+        ],
+        boss: { q: 'Which command safely deletes only EMPTY directories?', options: ['A) rm -rf', 'B) rmdir', 'C) del'], answer: 1, xp: 350 },
+        english: 'Because rm bypasses the trash bin, I double-check paths and use -i or rmdir for safe cleanup.',
+        qa: [
+          { q: 'Why is rm -rf / dangerous?', a: 'It recursively and forcefully deletes files starting from the root directory without asking.' }
+        ]
+      },
+      {
+        id: 7, season: 1, title: 'Terminal Speed & Shortcuts', badge: 'Shortcut Ninja',
+        summary: 'Pro admins poora naam type nahi karte! `Tab` autocomplete, `↑/↓` arrows, `history`, aur `Ctrl+L` ka magic seekho.',
+        flags: [{ flag: 'Tab', desc: 'Command ya file ka naam automatically complete karta hai.' }, { flag: 'Ctrl+L', desc: 'Screen ko clear karta hai (clear command jaisa).' }],
+        tasks: [
+          { text: 'View your past commands (`history`)', cmd: /^history$/, xp: 250, hint: 'Type: history' },
+          { text: 'Clear the terminal (`clear` or press Ctrl+L)', cmd: /^clear$/, xp: 200, hint: 'Type: clear' },
+          { text: 'Check files again using Tab or `ls -la`', cmd: /^ls\s+-la$/, xp: 200, hint: 'Type: ls -la' }
+        ],
+        boss: { q: 'Which shortcut cancels a running or mistyped command line?', options: ['A) Ctrl+C', 'B) Ctrl+S', 'C) Ctrl+X'], answer: 0, xp: 350 },
+        english: 'I speed up terminal work using Tab completion, command history, Ctrl+L to clear, and Ctrl+C to cancel.',
+        qa: [
+          { q: 'What does history command help with?', a: 'It shows previously executed commands so you can audit or re-run them quickly.' }
+        ]
+      },
+      {
+        id: 8, season: 1, title: 'Viewing & Editing Files', badge: 'Log Reader',
+        summary: 'Badi files aur logs ko poora open kiye bina padho: `head`, `tail`, `less`, `wc -l`, aur `vim`/`nano` basics.',
+        flags: [{ flag: 'head -n 2', desc: 'File ki shuruat ki sirf 2 lines dikhata hai.' }, { flag: 'tail -n 2', desc: 'File ki aakhiri 2 lines dikhata hai.' }, { flag: 'wc -l', desc: 'Total lines count karta hai.' }],
+        tasks: [
+          { text: 'See first 2 lines (`head -n 2 Documents/notes.txt`)', cmd: /^head\s+-n\s+2\s+.*notes\.txt$/, xp: 200, hint: 'Type: head -n 2 Documents/notes.txt' },
+          { text: 'See last 2 lines (`tail -n 2 Documents/server.log`)', cmd: /^tail\s+-n\s+2\s+.*server\.log$/, xp: 200, hint: 'Type: tail -n 2 Documents/server.log' },
+          { text: 'Count lines (`wc -l Documents/notes.txt`)', cmd: /^wc\s+-l\s+.*notes\.txt$/, xp: 250, hint: 'Type: wc -l Documents/notes.txt' }
+        ],
+        boss: { q: 'Which command lets you watch the last lines of a log file?', options: ['A) head', 'B) tail', 'C) touch'], answer: 1, xp: 350 },
+        english: 'I inspect large log files with head, tail, and less, and count lines using wc -l.',
+        qa: [
+          { q: 'How do you save and quit in vim?', a: 'Press Esc, type :wq, and press Enter. To quit without saving, use :q!.' }
+        ]
+      },
+      {
+        id: 9, season: 1, title: 'File Detective', badge: 'File Detective',
+        summary: 'Hazaaron files mein se apni file ya error line seconds mein dhundo using `find` aur `grep`.',
+        flags: [{ flag: 'grep -i', desc: 'Case-insensitive search (ERROR aur error dono milenge).' }, { flag: 'grep -n', desc: 'Match ke saath line number bhi dikhata hai.' }],
+        tasks: [
+          { text: 'Find all .txt files (`find . -name *.txt`)', cmd: /^find\s+.*-name\s+['"]?\*\.txt['"]?$/, xp: 250, hint: 'Type: find . -name *.txt' },
+          { text: 'Search for error case-insensitively with line numbers (`grep -in error Documents/server.log`)', cmd: /^grep\s+-in\s+error\s+.*server\.log$/, xp: 250, hint: 'Type: grep -in error Documents/server.log' },
+          { text: 'List only .txt files using wildcard (`ls Documents/*.txt`)', cmd: /^ls\s+.*\*\.txt$/, xp: 150, hint: 'Type: ls Documents/*.txt' }
+        ],
+        boss: { q: 'Which grep flag ignores uppercase/lowercase differences?', options: ['A) -n', 'B) -i', 'C) -r'], answer: 1, xp: 350 },
+        english: 'I locate files using find and search inside logs using grep -in for case-insensitive matching with line numbers.',
+        qa: [
+          { q: 'Difference between find and grep?', a: 'find searches for file names/paths; grep searches for text inside files.' }
+        ]
+      },
+      {
+        id: 10, season: 1, title: 'Pipes & Command Lego', badge: 'Pipe Master',
+        summary: 'Ek command ke output ko dusri command ka input banao `|` (pipe) ke saath: `sort`, `uniq -c`, aur `tee`.',
+        flags: [{ flag: '|', desc: 'Left command ka output right command ko bhejta hai.' }, { flag: 'uniq -c', desc: 'Duplicate lines ko count karta hai (sort ke baad).' }],
+        tasks: [
+          { text: 'Sort fruits (`cat Documents/fruits.txt | sort`)', cmd: /^cat\s+.*fruits\.txt\s*\|\s*sort$/, xp: 200, hint: 'Type: cat Documents/fruits.txt | sort' },
+          { text: 'Count unique fruits (`cat Documents/fruits.txt | sort | uniq -c`)', cmd: /^cat\s+.*fruits\.txt\s*\|\s*sort\s*\|\s*uniq\s+-c$/, xp: 250, hint: 'Type: cat Documents/fruits.txt | sort | uniq -c' },
+          { text: 'Sort descending by count (`cat Documents/fruits.txt | sort | uniq -c | sort -nr`)', cmd: /^cat\s+.*fruits\.txt\s*\|\s*sort\s*\|\s*uniq\s+-c\s*\|\s*sort\s+-nr$/, xp: 200, hint: 'Type: cat Documents/fruits.txt | sort | uniq -c | sort -nr' }
+        ],
+        boss: { q: 'Why must we run sort before uniq -c?', options: ['A) uniq only removes/counts adjacent duplicate lines', 'B) sort deletes blank lines', 'C) uniq needs root access'], answer: 0, xp: 350 },
+        english: 'I chain commands with pipes, sorting and counting repeated log entries using sort | uniq -c | sort -nr.',
+        qa: [
+          { q: 'What does tee do in a pipeline?', a: 'It shows output on the screen and saves a copy to a file at the same time.' }
+        ]
+      },
+
+      // SEASON 2 (6 Episodes | 10,000 - 16,000 XP)
+      {
+        id: 11, season: 2, title: 'Reading Permissions', badge: 'Perm Reader',
+        summary: '`ls -l` ke 10 characters samjho: file type, owner (u), group (g), others (o) ke `r`, `w`, `x` rights.',
+        flags: [{ flag: 'ls -l', desc: 'Long listing: permissions, owner, group, size aur date dikhata hai.' }],
+        tasks: [
+          { text: 'Inspect long permissions (`ls -l`)', cmd: /^ls\s+-l$/, xp: 300, hint: 'Type: ls -l' },
+          { text: 'Check permissions inside Documents (`ls -l Documents`)', cmd: /^ls\s+-l\s+Documents$/, xp: 350, hint: 'Type: ls -l Documents' }
+        ],
+        boss: { q: 'In -rw-r--r--, what does the first hyphen (-) mean?', options: ['A) Directory', 'B) Regular file', 'C) Symbolic link'], answer: 1, xp: 350 },
+        english: 'I read Linux file permissions with ls -l, checking read, write, and execute bits for owner, group, and others.',
+        qa: [{ q: 'What is the numeric value of r, w, and x?', a: 'r = 4, w = 2, x = 1. Together rwx = 7.' }]
+      },
+      {
+        id: 12, season: 2, title: 'Changing Permissions', badge: 'Chmod Guardian',
+        summary: 'Security ke liye `chmod` se right permissions lagana seekho: `644`, `755`, aur sensitive files ke liye `600`.',
+        flags: [{ flag: 'chmod 600', desc: 'Sirf owner read/write kar sakta hai (SSH keys ke liye best).' }, { flag: 'chmod 755', desc: 'Owner rwx, baaki sab rx (scripts/folders).' }],
+        tasks: [
+          { text: 'Secure secret file (`chmod 600 .secret`)', cmd: /^chmod\s+600\s+\.secret$/, xp: 300, hint: 'Type: chmod 600 .secret' },
+          { text: 'Make hello.txt readable by all (`chmod 644 hello.txt`)', cmd: /^chmod\s+644\s+hello\.txt$/, xp: 350, hint: 'Type: chmod 644 hello.txt' }
+        ],
+        boss: { q: 'Which permission number gives owner full access (rwx) and others read+execute (rx)?', options: ['A) 644', 'B) 755', 'C) 600'], answer: 1, xp: 350 },
+        english: 'I used chmod 600 to restrict sensitive files to the owner only and chmod 755 for executable scripts.',
+        qa: [{ q: 'Why should we avoid chmod 777?', a: 'It lets every user read, modify, and execute the file, creating a major security risk.' }]
+      },
+      {
+        id: 13, season: 2, title: 'Users & Groups', badge: 'User Manager',
+        summary: 'RHEL 9 mein naye users aur groups banana aur `/etc/passwd` check karna seekho.',
+        flags: [{ flag: 'id', desc: 'Current user ka UID, GID aur groups dikhata hai.' }],
+        tasks: [
+          { text: 'Check your user ID and groups (`id`)', cmd: /^id(\s+\w+)?$/, xp: 200, hint: 'Type: id' },
+          { text: 'Inspect `/etc/passwd` (`cat /etc/passwd`)', cmd: /^cat\s+\/etc\/passwd$/, xp: 250, hint: 'Type: cat /etc/passwd' },
+          { text: 'Create a simulated user (`useradd devuser`)', cmd: /^useradd\s+\w+$/, xp: 200, hint: 'Type: useradd devuser' }
+        ],
+        boss: { q: 'Where are encrypted password hashes stored in RHEL 9?', options: ['A) /etc/passwd', 'B) /etc/shadow', 'C) /etc/group'], answer: 1, xp: 350 },
+        english: 'I inspect user accounts with id and /etc/passwd, and create new users with useradd.',
+        qa: [{ q: 'Difference between /etc/passwd and /etc/shadow?', a: '/etc/passwd stores basic user info (world-readable); /etc/shadow stores encrypted passwords (root-only).' }]
+      },
+      {
+        id: 14, season: 2, title: 'Ownership & Sudo', badge: 'Sudo Captain',
+        summary: '`chown` se maalik (owner) badlo aur `usermod -aG wheel` se RHEL 9 mein sudo power do.',
+        flags: [{ flag: 'usermod -aG', desc: '-a (append) + -G (supplementary group) taaki purane groups na hatein.' }],
+        tasks: [
+          { text: 'Change owner (`chown neeraj:devops hello.txt`)', cmd: /^chown\s+\S+\s+\S+$/, xp: 300, hint: 'Type: chown neeraj:devops hello.txt' },
+          { text: 'Add user to wheel group (`usermod -aG wheel devuser`)', cmd: /^usermod\s+-aG\s+wheel\s+\w+$/, xp: 350, hint: 'Type: usermod -aG wheel devuser' }
+        ],
+        boss: { q: 'In RHEL 9, which group grants sudo privileges by default?', options: ['A) sudo', 'B) wheel', 'C) admin'], answer: 1, xp: 350 },
+        english: 'In RHEL 9, I add trusted users to the wheel group using usermod -aG wheel to grant sudo access.',
+        qa: [{ q: 'Why always use -a with -G in usermod?', a: 'Without -a, usermod removes the user from all previous supplementary groups.' }]
+      },
+      {
+        id: 15, season: 2, title: 'RHEL 9 Package Manager', badge: 'DNF Specialist',
+        summary: 'Ubuntu mein `apt` hota hai, lekin RHEL 9 mein **`dnf`**! Software search, install aur remove karna seekho.',
+        flags: [{ flag: 'dnf install -y', desc: 'Bina confirmation ruke package install karta hai.' }],
+        tasks: [
+          { text: 'Search for httpd (`dnf search httpd`)', cmd: /^dnf\s+search\s+httpd$/, xp: 200, hint: 'Type: dnf search httpd' },
+          { text: 'Install httpd (`dnf install httpd`)', cmd: /^dnf\s+install\s+(-y\s+)?httpd$/, xp: 250, hint: 'Type: dnf install httpd' },
+          { text: 'Find binary path (`which httpd`)', cmd: /^which\s+httpd$/, xp: 200, hint: 'Type: which httpd' }
+        ],
+        boss: { q: 'Which package manager is standard on RHEL 9?', options: ['A) apt', 'B) dnf', 'C) pacman'], answer: 1, xp: 350 },
+        english: 'On RHEL 9, I use dnf to search, inspect, install, and remove software packages cleanly.',
+        qa: [{ q: 'RHEL 9 equivalent of apt install?', a: 'dnf install <package_name>.' }]
+      },
+      {
+        id: 16, season: 2, title: 'Season 2 Boss Lab', badge: 'Season 2 Hero',
+        summary: 'Combine users, permissions, and dnf in one quick security check!',
+        flags: [{ flag: 'groups', desc: 'User ke saare groups list karta hai.' }],
+        tasks: [
+          { text: 'List your groups (`groups`)', cmd: /^groups(\s+\w+)?$/, xp: 300, hint: 'Type: groups' },
+          { text: 'Run sudo check (`sudo ls /etc/shadow`)', cmd: /^sudo\s+.*$/, xp: 350, hint: 'Type: sudo ls /etc/shadow' }
+        ],
+        boss: { q: 'Which command changes both owner and group of a file?', options: ['A) chmod', 'B) chown', 'C) id'], answer: 1, xp: 350 },
+        english: 'I follow least-privilege principles by using sudo, wheel group membership, and strict file ownership.',
+        qa: [{ q: 'How do you check which binary runs for a command?', a: 'Use the which <command> utility.' }]
+      },
+
+      // SEASON 3 (6 Episodes | 16,000 - 22,000 XP)
+      {
+        id: 17, season: 3, title: 'Networking Basics', badge: 'Net Scout',
+        summary: 'Server ka IP address, connectivity aur HTTP headers check karna seekho.',
+        flags: [{ flag: 'ip -br a', desc: 'IP addresses ko clean aur brief format mein dikhata hai.' }, { flag: 'curl -I', desc: 'Sirf HTTP response headers dikhata hai.' }],
+        tasks: [
+          { text: 'Check brief IP address (`ip -br a`)', cmd: /^ip\s+(-br\s+)?a$/, xp: 200, hint: 'Type: ip -br a' },
+          { text: 'Ping localhost 2 times (`ping -c 2 localhost`)', cmd: /^ping\s+-c\s+\d+\s+\S+$/, xp: 250, hint: 'Type: ping -c 2 localhost' },
+          { text: 'Fetch HTTP headers (`curl -I http://localhost`)', cmd: /^curl\s+-I\s+\S+$/, xp: 200, hint: 'Type: curl -I http://localhost' }
+        ],
+        boss: { q: 'Which curl flag fetches only the HTTP response headers?', options: ['A) -I', 'B) -o', 'C) -c'], answer: 0, xp: 350 },
+        english: 'I verify network interfaces with ip -br a, connectivity with ping -c, and web responses with curl -I.',
+        qa: [{ q: 'What port does HTTP use by default?', a: 'Port 80 (HTTPS uses port 443).' }]
+      },
+      {
+        id: 18, season: 3, title: 'Ports & Firewall', badge: 'Firewall Guard',
+        summary: 'RHEL 9 mein `ss -tulnp` se listening ports dekho aur `firewall-cmd` se traffic allow karo.',
+        flags: [{ flag: '--permanent', desc: 'Firewall rule ko reboot ke baad bhi save rakhta hai.' }, { flag: '--reload', desc: 'Naye permanent rules ko active karta hai.' }],
+        tasks: [
+          { text: 'Check listening ports (`ss -tulnp`)', cmd: /^ss\s+-tulnp$/, xp: 250, hint: 'Type: ss -tulnp' },
+          { text: 'Allow http permanently (`firewall-cmd --permanent --add-service=http`)', cmd: /^firewall-cmd\s+--permanent\s+--add-service=http$/, xp: 250, hint: 'Type: firewall-cmd --permanent --add-service=http' },
+          { text: 'Reload firewall (`firewall-cmd --reload`)', cmd: /^firewall-cmd\s+--reload$/, xp: 150, hint: 'Type: firewall-cmd --reload' }
+        ],
+        boss: { q: 'After adding a --permanent rule with firewall-cmd, what must you run?', options: ['A) --reload', 'B) --stop', 'C) --reset'], answer: 0, xp: 350 },
+        english: 'I inspect open ports with ss -tulnp and open services permanently using firewall-cmd followed by --reload.',
+        qa: [{ q: 'RHEL 9 equivalent of Ubuntu ufw?', a: 'firewalld, managed with the firewall-cmd command.' }]
+      },
+      {
+        id: 19, season: 3, title: 'Services with Systemd', badge: 'Systemd Pilot',
+        summary: '`systemctl` se servers ko start, stop, restart, aur boot-time par enable karna seekho.',
+        flags: [{ flag: 'enable --now', desc: 'Service ko turant start bhi karta hai aur boot par enable bhi.' }],
+        tasks: [
+          { text: 'Start and enable httpd (`systemctl enable --now httpd`)', cmd: /^systemctl\s+enable\s+--now\s+httpd$/, xp: 350, hint: 'Type: systemctl enable --now httpd' },
+          { text: 'Check httpd status (`systemctl status httpd`)', cmd: /^systemctl\s+status\s+httpd$/, xp: 300, hint: 'Type: systemctl status httpd' }
+        ],
+        boss: { q: 'Which flag both starts a service immediately and enables it on boot?', options: ['A) start --all', 'B) enable --now', 'C) restart'], answer: 1, xp: 350 },
+        english: 'I manage daemons with systemctl, using enable --now to start a service immediately and persist it across reboots.',
+        qa: [{ q: 'What does systemctl restart vs reload do?', a: 'restart stops and starts the service; reload applies config changes without dropping active connections.' }]
+      },
+      {
+        id: 20, season: 3, title: 'Logs & Troubleshooting', badge: 'Log Sleuth',
+        summary: 'Jab service fail ho toh `journalctl` aur `/var/log/messages` se asli error pakadna seekho.',
+        flags: [{ flag: 'journalctl -u', desc: 'Sirf ek specific service ke logs dikhata hai.' }, { flag: '-p err', desc: 'Sirf error level messages filter karta hai.' }],
+        tasks: [
+          { text: 'Check httpd logs (`journalctl -u httpd`)', cmd: /^journalctl\s+-u\s+httpd$/, xp: 300, hint: 'Type: journalctl -u httpd' },
+          { text: 'Check kernel timestamps (`dmesg -T`)', cmd: /^dmesg\s+-T$/, xp: 350, hint: 'Type: dmesg -T' }
+        ],
+        boss: { q: 'Which journalctl flag filters logs for a specific service unit?', options: ['A) -u', 'B) -s', 'C) -f'], answer: 0, xp: 350 },
+        english: 'I troubleshoot failing services using journalctl -u and inspect kernel events with dmesg -T.',
+        qa: [{ q: 'What does journalctl -f do?', a: 'It follows logs live in real time, similar to tail -f.' }]
+      },
+      {
+        id: 21, season: 3, title: 'Web Server & SELinux', badge: 'SELinux Tamer',
+        summary: 'RHEL 9 ki sabse khas security: **SELinux**! `getenforce` aur `httpd` setup check karo.',
+        flags: [{ flag: 'getenforce', desc: 'SELinux ka mode batata hai: Enforcing, Permissive, ya Disabled.' }],
+        tasks: [
+          { text: 'Check SELinux mode (`getenforce`)', cmd: /^getenforce$/, xp: 300, hint: 'Type: getenforce' },
+          { text: 'Read web root page (`cat /var/www/html/index.html`)', cmd: /^cat\s+\/var\/www\/html\/index\.html$/, xp: 350, hint: 'Type: cat /var/www/html/index.html' }
+        ],
+        boss: { q: 'Where are Apache/httpd website files stored by default on RHEL 9?', options: ['A) /etc/httpd', 'B) /var/www/html', 'C) /home/web'], answer: 1, xp: 350 },
+        english: 'Before disabling SELinux, I check getenforce and verify file contexts and booleans to keep RHEL 9 secure.',
+        qa: [{ q: 'Difference between Enforcing and Permissive?', a: 'Enforcing blocks unauthorized actions; Permissive only logs them without blocking.' }]
+      },
+      {
+        id: 22, season: 3, title: 'Remote Access', badge: 'SSH Ranger',
+        summary: 'Secure login aur file copy ke liye `ssh`, `scp`, aur `ssh-keygen` ka use seekho.',
+        flags: [{ flag: 'ssh-keygen', desc: 'Public aur Private SSH key pair generate karta hai.' }],
+        tasks: [
+          { text: 'Generate SSH keys (`ssh-keygen`)', cmd: /^ssh-keygen(\s+.*)?$/, xp: 300, hint: 'Type: ssh-keygen' },
+          { text: 'Connect to remote lab (`ssh neeraj@192.168.1.10`)', cmd: /^ssh\s+\S+@\S+$/, xp: 350, hint: 'Type: ssh neeraj@192.168.1.10' }
+        ],
+        boss: { q: 'Which file stores your SSH private key by default?', options: ['A) ~/.ssh/id_rsa', 'B) /etc/ssh/hosts', 'C) ~/.ssh/authorized_keys'], answer: 0, xp: 350 },
+        english: 'I set up passwordless login using ssh-keygen and ssh-copy-id for secure remote administration.',
+        qa: [{ q: 'Which port does SSH use by default?', a: 'TCP Port 22.' }]
+      },
+
+      // SEASON 4 (6 Episodes | 22,000 - 28,000 XP)
+      {
+        id: 23, season: 4, title: 'Processes & Resources', badge: 'Resource Watcher',
+        summary: 'CPU, RAM aur Disk health check karo: `ps aux`, `free -h`, `df -h`, aur `du -sh`.',
+        flags: [{ flag: 'df -h', desc: 'Disk space human-readable format (GB/MB) mein dikhata hai.' }, { flag: 'free -h', desc: 'RAM aur Swap usage dikhata hai.' }],
+        tasks: [
+          { text: 'Check running processes (`ps aux`)', cmd: /^ps\s+aux$/, xp: 200, hint: 'Type: ps aux' },
+          { text: 'Check RAM usage (`free -h`)', cmd: /^free\s+-h$/, xp: 200, hint: 'Type: free -h' },
+          { text: 'Check disk usage (`df -h`)', cmd: /^df\s+-h$/, xp: 250, hint: 'Type: df -h' }
+        ],
+        boss: { q: 'Which command displays mounted filesystem disk usage in GB/MB?', options: ['A) df -h', 'B) free -h', 'C) ps aux'], answer: 0, xp: 350 },
+        english: 'I check system bottlenecks using free -h for memory, df -h for disk space, and ps aux for processes.',
+        qa: [{ q: 'Difference between df -h and du -sh?', a: 'df shows filesystem/disk free space; du shows the size of a specific folder or file.' }]
+      },
+      {
+        id: 24, season: 4, title: 'Archives & Backups', badge: 'Backup Keeper',
+        summary: '`tar -czf` se compressed backup banao aur `tar -tf` se andar ka content check karo.',
+        flags: [{ flag: 'tar -czf', desc: '-c create, -z gzip compress, -f filename.' }],
+        tasks: [
+          { text: 'Create backup (`tar -czf docs.tar.gz Documents`)', cmd: /^tar\s+-czf\s+\S+\s+\S+$/, xp: 350, hint: 'Type: tar -czf docs.tar.gz Documents' },
+          { text: 'List archive contents (`tar -tf docs.tar.gz`)', cmd: /^tar\s+-tf\s+\S+$/, xp: 300, hint: 'Type: tar -tf docs.tar.gz' }
+        ],
+        boss: { q: 'In tar -czf backup.tar.gz, what does the -z flag do?', options: ['A) Zero out file', 'B) Compress with gzip', 'C) Zip password'], answer: 1, xp: 350 },
+        english: 'I create compressed backups with tar -czf and verify their contents before extracting using tar -tf.',
+        qa: [{ q: 'How do you extract a .tar.gz archive?', a: 'Use tar -xzf archive.tar.gz.' }]
+      },
+      {
+        id: 25, season: 4, title: 'Bash Scripting & Cron', badge: 'Bash Scripter',
+        summary: 'Roz ke kaam automate karo shell script aur `crontab -l` ke saath.',
+        flags: [{ flag: 'crontab -l', desc: 'User ke scheduled cron jobs list karta hai.' }],
+        tasks: [
+          { text: 'Create script (`echo "#!/bin/bash" > backup.sh`)', cmd: /^echo\s+.+>\s*backup\.sh$/, xp: 250, hint: 'Type: echo "#!/bin/bash" > backup.sh' },
+          { text: 'Make script executable (`chmod +x backup.sh`)', cmd: /^chmod\s+\+x\s+backup\.sh$/, xp: 200, hint: 'Type: chmod +x backup.sh' },
+          { text: 'View cron jobs (`crontab -l`)', cmd: /^crontab\s+-l$/, xp: 200, hint: 'Type: crontab -l' }
+        ],
+        boss: { q: 'What is the first line (shebang) of a standard Bash script?', options: ['A) #!/bin/bash', 'B) #!bash/bin', 'C) //bin/bash'], answer: 0, xp: 350 },
+        english: 'I automate recurring tasks by writing executable Bash scripts and scheduling them with cron.',
+        qa: [{ q: 'What are the 5 time fields in crontab?', a: 'Minute, Hour, Day of Month, Month, Day of Week.' }]
+      },
+      {
+        id: 26, season: 4, title: 'Storage & Mounting', badge: 'Storage Engineer',
+        summary: 'Nayi disks dekho `lsblk -f`, `blkid`, aur safe boot ke liye `/etc/fstab` mein `nofail` yaad rakho.',
+        flags: [{ flag: 'lsblk -f', desc: 'Disks, partitions, filesystem type aur UUID dikhata hai.' }],
+        tasks: [
+          { text: 'List block devices (`lsblk -f`)', cmd: /^lsblk\s+-f$/, xp: 300, hint: 'Type: lsblk -f' },
+          { text: 'Check fstab (`cat /etc/fstab`)', cmd: /^cat\s+\/etc\/fstab$/, xp: 350, hint: 'Type: cat /etc/fstab' }
+        ],
+        boss: { q: 'Why add "nofail" in /etc/fstab for a secondary data disk?', options: ['A) Makes disk faster', 'B) Lets system boot even if disk is missing', 'C) Formats automatically'], answer: 1, xp: 350 },
+        english: 'I identify disk UUIDs with lsblk -f and configure persistent mounts safely in /etc/fstab.',
+        qa: [{ q: 'Always test /etc/fstab with which command before rebooting?', a: 'mount -a (or findmnt --verify).' }]
+      },
+      {
+        id: 27, season: 4, title: 'Git & Docker Basics', badge: 'Container Cadet',
+        summary: 'DevOps ke 2 super tools: code ke liye `git` aur containers ke liye `docker`.',
+        flags: [{ flag: 'docker ps', desc: 'Currently running containers dikhata hai.' }],
+        tasks: [
+          { text: 'Initialize git repo (`git init`)', cmd: /^git\s+init$/, xp: 200, hint: 'Type: git init' },
+          { text: 'Check git status (`git status`)', cmd: /^git\s+status$/, xp: 200, hint: 'Type: git status' },
+          { text: 'List running containers (`docker ps`)', cmd: /^docker\s+ps(\s+-a)?$/, xp: 250, hint: 'Type: docker ps' }
+        ],
+        boss: { q: 'Which command shows currently running Docker containers?', options: ['A) docker images', 'B) docker ps', 'C) docker run'], answer: 1, xp: 350 },
+        english: 'I track infrastructure code with Git and inspect running containerized services using docker ps.',
+        qa: [{ q: 'Difference between git add and git commit?', a: 'git add stages changes; git commit records them in repository history.' }]
+      },
+      {
+        id: 28, season: 4, title: 'Final Capstone Server Guard', badge: 'RHEL 9 Architect',
+        summary: 'Full RHEL 9 production health audit: disk, firewall, service, aur SELinux ek saath verify karo!',
+        flags: [{ flag: 'firewall-cmd --list-all', desc: 'Active zone ke saare firewall rules dikhata hai.' }],
+        tasks: [
+          { text: 'Audit firewall (`firewall-cmd --list-all`)', cmd: /^firewall-cmd\s+--list-all$/, xp: 200, hint: 'Type: firewall-cmd --list-all' },
+          { text: 'Audit httpd (`systemctl status httpd`)', cmd: /^systemctl\s+status\s+httpd$/, xp: 200, hint: 'Type: systemctl status httpd' },
+          { text: 'Audit SELinux (`getenforce`)', cmd: /^getenforce$/, xp: 250, hint: 'Type: getenforce' }
+        ],
+        boss: { q: 'You finished the RHEL 9 Lab! Ready for AWS & Interviews?', options: ['A) Yes, check disk/service/firewall/logs!', 'B) Maybe later', 'C) Skip'], answer: 0, xp: 350 },
+        english: 'During a production server audit, I verify disk space, active systemd services, firewall rules, and SELinux status.',
+        qa: [{ q: 'What is your 4-step checklist when a web server is unreachable?', a: '1) systemctl status httpd, 2) ss -tulnp, 3) firewall-cmd --list-all, 4) journalctl -u httpd & SELinux.' }]
+      }
+    ];
+
+    const ERROR_DRILLS = [
+      {
+        id: 'd1',
+        title: 'Web Server Unreachable',
+        error: 'curl: (7) Failed to connect to localhost port 80: Connection refused',
+        prompt: 'What command checks if the httpd service is running on RHEL 9?',
+        options: ['systemctl status httpd', 'rm -rf /var/www', 'df -h'],
+        answer: 0
+      },
+      {
+        id: 'd2',
+        title: 'Permission Denied on Key',
+        error: 'Permissions 0644 for ~/.ssh/id_rsa are too open.',
+        prompt: 'Which command fixes SSH private key permissions?',
+        options: ['chmod 777 ~/.ssh/id_rsa', 'chmod 600 ~/.ssh/id_rsa', 'chown root ~/.ssh/id_rsa'],
+        answer: 1
+      },
+      {
+        id: 'd3',
+        title: 'Firewall Blocking Traffic',
+        error: 'httpd is running locally, but external browser times out on port 80.',
+        prompt: 'Which RHEL 9 command permanently opens HTTP traffic?',
+        options: ['ufw allow 80', 'firewall-cmd --permanent --add-service=http', 'apt install http'],
+        answer: 1
+      }
+    ];
+
+    // --- State Management ---
+    let state = loadState();
+    let activeTab = 'mission';
+    let explorerPath = '/home/neeraj';
+    let historyIndex = -1;
+    let lastDir = '/home/neeraj';
+
+    function defaultState() {
+      return {
+        xp: 0,
+        streak: 1,
+        lastActive: new Date().toDateString(),
+        currentEp: 1,
+        completedTasks: {},     // { "1-0": true, "1-boss": true }
+        completedEps: {},       // { "1": true }
+        bookmarks: {},          // { "9": true }
+        solvedDrills: {},       // { "d1": true }
+        cwd: '/home/neeraj',
+        history: [],
+        fs: createDefaultFS()
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        // Update streak
+        const today = new Date().toDateString();
+        if (parsed.lastActive !== today) {
+          parsed.streak = (parsed.streak || 1) + 1;
+          parsed.lastActive = today;
+        }
+        return Object.assign(defaultState(), parsed);
+      } catch (e) {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    // --- Helpers ---
+    function showToast(msg, color = 'emerald') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        emerald: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200',
+        amber: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
+        red: 'bg-red-950/95 border-red-500/60 text-red-200'
+      };
+      el.className = `pointer-events-auto animate-in px-3.5 py-2 rounded-lg border text-xs font-semibold shadow-xl ${colors[color] || colors.emerald}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 2800);
+    }
+
+    function addXP(amount, label) {
+      const oldLevel = Math.floor(state.xp / 1000) + 1;
+      state.xp = Math.min(28000, state.xp + amount);
+      const newLevel = Math.floor(state.xp / 1000) + 1;
+      showToast(`+${amount} XP${label ? ' • ' + label : ''}`, 'emerald');
+      if (newLevel > oldLevel) {
+        const rank = RANKS[Math.min(newLevel - 1, RANKS.length - 1)];
+        showToast(`🎉 Level Up! Lvl ${newLevel}: ${rank}`, 'amber');
+      }
+      saveState();
+      updateHeader();
+    }
+
+    function normalizePath(p) {
+      if (!p || p === '~') return '/home/neeraj';
+      if (p.startsWith('~/')) p = '/home/neeraj/' + p.slice(2);
+      if (!p.startsWith('/')) p = (state.cwd === '/' ? '' : state.cwd) + '/' + p;
+      const parts = p.split('/').filter(Boolean);
+      const stack = [];
+      for (const part of parts) {
+        if (part === '.') continue;
+        if (part === '..') stack.pop();
+        else stack.push(part);
+      }
+      return '/' + stack.join('/');
+    }
+
+    function shortPath(p) {
+      if (p === '/home/neeraj') return '~';
+      if (p.startsWith('/home/neeraj/')) return '~' + p.slice('/home/neeraj'.length);
+      return p;
+    }
+
+    function printLine(text, cls = 'text-slate-300') {
+      const out = document.getElementById('terminal-output');
+      const div = document.createElement('div');
+      div.className = `whitespace-pre-wrap break-words ${cls}`;
+      div.textContent = text;
+      out.appendChild(div);
+      out.scrollTop = out.scrollHeight;
+    }
+
+    function updatePrompt() {
+      const sp = shortPath(state.cwd);
+      document.getElementById('terminal-prompt').textContent = `[neeraj@rhel9 ${sp}]$`;
+      document.getElementById('terminal-title').textContent = `neeraj@rhel9: ${sp}`;
+    }
+
+    function updateHeader() {
+      const lvl = Math.min(28, Math.floor(state.xp / 1000) + 1);
+      const rank = RANKS[lvl - 1] || 'RHEL 9 Architect';
+      document.getElementById('level-rank').textContent = `Lvl ${lvl}: ${rank}`;
+      document.getElementById('xp-text').textContent = `${state.xp.toLocaleString()} / 28,000 XP`;
+      document.getElementById('xp-bar').style.width = `${(state.xp / 28000) * 100}%`;
+      document.getElementById('streak-badge').textContent = `🔥 ${state.streak} Day Streak`;
+      const badgesCount = Object.keys(state.completedEps).length;
+      document.getElementById('badges-count').textContent = badgesCount;
+      document.getElementById('revision-count').textContent = Object.keys(state.bookmarks).filter(k => state.bookmarks[k]).length;
+      document.getElementById('completed-ep-count').textContent = `${badgesCount}/28 Done`;
+    }
+
+    // --- Check Episode Progress ---
+    function checkCommandAgainstEpisode(rawCmd) {
+      const ep = EPISODES.find(e => e.id === state.currentEp);
+      if (!ep) return;
+      const trimmed = rawCmd.trim();
+      let changed = false;
+      ep.tasks.forEach((task, idx) => {
+        const key = `${ep.id}-${idx}`;
+        if (state.completedTasks[key]) return;
+        const match = (typeof task.cmd === 'string') ? (trimmed === task.cmd) : task.cmd.test(trimmed);
+        if (match) {
+          state.completedTasks[key] = true;
+          addXP(task.xp, `Task ${idx + 1} Done`);
+          changed = true;
+        }
+      });
+      if (changed) {
+        checkEpisodeCompletion(ep);
+        renderMissionTab();
+        renderSidebar();
+      }
+    }
+
+    function checkEpisodeCompletion(ep) {
+      const allTasks = ep.tasks.every((_, i) => state.completedTasks[`${ep.id}-${i}`]);
+      const bossDone = state.completedTasks[`${ep.id}-boss`];
+      if (allTasks && bossDone && !state.completedEps[ep.id]) {
+        state.completedEps[ep.id] = true;
+        showToast(`🏆 Badge Unlocked: ${ep.badge}!`, 'amber');
+        saveState();
+        updateHeader();
+        renderCheatSheet();
+      }
+    }
+
+    // --- Simulated RHEL 9 Command Engine ---
+    function executeCommand(raw) {
+      const line = raw.trim();
+      printLine(`[neeraj@rhel9 ${shortPath(state.cwd)}]$ ${raw}`, 'text-emerald-300 font-semibold');
+      if (!line) return;
+
+      state.history.push(line);
+      historyIndex = state.history.length;
+
+      // Support simple pipes (|)
+      if (line.includes('|')) {
+        const stages = line.split('|').map(s => s.trim());
+        let output = runSingle(stages[0], null);
+        for (let i = 1; i < stages.length; i++) {
+          output = runSingle(stages[i], output);
+        }
+        if (output !== null && output !== undefined && output !== '') printLine(output);
+        checkCommandAgainstEpisode(line);
+        renderExplorer();
+        saveState();
+        return;
+      }
+
+      const res = runSingle(line, null);
+      if (res !== null && res !== undefined && res !== '') printLine(res);
+      checkCommandAgainstEpisode(line);
+      renderExplorer();
+      saveState();
+    }
+
+    function runSingle(cmdStr, stdin) {
+      // Handle echo with > or >>
+      const redirMatch = cmdStr.match(/^echo\s+(.+?)\s*(>>|>)\s*(\S+)$/);
+      if (redirMatch) {
+        const text = redirMatch[1].replace(/^['"]|['"]$/g, '');
+        const op = redirMatch[2];
+        const target = normalizePath(redirMatch[3]);
+        const parent = target.slice(0, target.lastIndexOf('/')) || '/';
+        const name = target.slice(target.lastIndexOf('/') + 1);
+        if (!state.fs[parent] || state.fs[parent].type !== 'dir') {
+          return `bash: ${redirMatch[3]}: No such file or directory`;
+        }
+        if (!state.fs[target]) {
+          state.fs[target] = { type: 'file', perms: '-rw-r--r--', owner: 'neeraj', group: 'neeraj', content: text };
+          if (!state.fs[parent].children.includes(name)) state.fs[parent].children.push(name);
+        } else {
+          state.fs[target].content = op === '>>' ? (state.fs[target].content + '\n' + text) : text;
+        }
+        return '';
+      }
+
+      const parts = cmdStr.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || [];
+      const cmd = parts[0];
+      const args = parts.slice(1).map(a => a.replace(/^['"]|['"]$/g, ''));
+
+      switch (cmd) {
+        case 'clear':
+          document.getElementById('terminal-output').innerHTML = '';
+          return '';
+        case 'whoami':
+          return 'neeraj';
+        case 'pwd':
+          return state.cwd;
+        case 'id':
+          return 'uid=1000(neeraj) gid=1000(neeraj) groups=1000(neeraj),10(wheel),1005(devops)';
+        case 'groups':
+          return 'neeraj wheel devops';
+        case 'history':
+          return state.history.map((h, i) => `  ${i + 1}  ${h}`).join('\n');
+        case 'echo':
+          return args.join(' ');
+        case 'ls': {
+          let showAll = false, longFmt = false, targetArg = null;
+          for (const a of args) {
+            if (a.startsWith('-')) {
+              if (a.includes('a')) showAll = true;
+              if (a.includes('l')) longFmt = true;
+            } else targetArg = a;
+          }
+          // Handle simple wildcard like Documents/*.txt
+          if (targetArg && targetArg.includes('*')) {
+            const idx = targetArg.lastIndexOf('/');
+            const dirPart = idx >= 0 ? targetArg.slice(0, idx) : '.';
+            const pat = idx >= 0 ? targetArg.slice(idx + 1) : targetArg;
+            const regex = new RegExp('^' + pat.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$');
+            const dirPath = normalizePath(dirPart);
+            const node = state.fs[dirPath];
+            if (!node || node.type !== 'dir') return `ls: cannot access '${targetArg}': No such file or directory`;
+            return node.children.filter(c => regex.test(c)).map(c => (dirPart === '.' ? c : `${dirPart}/${c}`)).join('  ');
+          }
+          const path = targetArg ? normalizePath(targetArg) : state.cwd;
+          const node = state.fs[path];
+          if (!node) return `ls: cannot access '${targetArg}': No such file or directory`;
+          if (node.type === 'file') return longFmt ? `${node.perms} 1 ${node.owner} ${node.group} ${node.content.length} Jan 01 ${targetArg}` : targetArg;
+          const items = node.children.filter(c => showAll || !c.startsWith('.'));
+          if (!longFmt) return items.join('  ');
+          return items.map(c => {
+            const child = state.fs[(path === '/' ? '' : path) + '/' + c];
+            const size = child && child.type === 'file' ? child.content.length : 4096;
+            return `${child ? child.perms : '-rw-r--r--'} 1 ${child ? child.owner : 'neeraj'} ${child ? child.group : 'neeraj'} ${String(size).padStart(4)} Jan 01 18:00 ${c}`;
+          }).join('\n');
+        }
+        case 'cd': {
+          let dest = args[0] || '~';
+          if (dest === '-') dest = lastDir;
+          const path = normalizePath(dest);
+          const node = state.fs[path];
+          if (!node) return `bash: cd: ${args[0]}: No such file or directory`;
+          if (node.type !== 'dir') return `bash: cd: ${args[0]}: Not a directory`;
+          lastDir = state.cwd;
+          state.cwd = path;
+          updatePrompt();
+          return '';
+        }
+        case 'mkdir': {
+          const parents = args.includes('-p');
+          const targets = args.filter(a => !a.startsWith('-'));
+          if (!targets.length) return 'mkdir: missing operand';
+          for (const t of targets) {
+            const full = normalizePath(t);
+            const segs = full.split('/').filter(Boolean);
+            let cur = '';
+            for (let i = 0; i < segs.length; i++) {
+              const next = cur + '/' + segs[i];
+              if (!state.fs[next]) {
+                if (i < segs.length - 1 && !parents) return `mkdir: cannot create directory '${t}': No such file or directory`;
+                const pDir = cur || '/';
+                state.fs[next] = { type: 'dir', perms: 'drwxr-xr-x', owner: 'neeraj', group: 'neeraj', children: [] };
+                if (state.fs[pDir] && !state.fs[pDir].children.includes(segs[i])) state.fs[pDir].children.push(segs[i]);
+              }
+              cur = next;
+            }
+          }
+          return '';
+        }
+        case 'touch': {
+          const targets = args.filter(a => !a.startsWith('-'));
+          if (!targets.length) return 'touch: missing file operand';
+          for (const t of targets) {
+            const full = normalizePath(t);
+            const pDir = full.slice(0, full.lastIndexOf('/')) || '/';
+            const name = full.slice(full.lastIndexOf('/') + 1);
+            if (!state.fs[pDir]) return `touch: cannot touch '${t}': No such file or directory`;
+            if (!state.fs[full]) {
+              state.fs[full] = { type: 'file', perms: '-rw-r--r--', owner: 'neeraj', group: 'neeraj', content: '' };
+              state.fs[pDir].children.push(name);
+            }
+          }
+          return '';
+        }
+        case 'cat': {
+          if (stdin !== null && !args.length) return stdin;
+          const t = args[0];
+          if (!t) return '';
+          const node = state.fs[normalizePath(t)];
+          if (!node) return `cat: ${t}: No such file or directory`;
+          if (node.type === 'dir') return `cat: ${t}: Is a directory`;
+          return node.content;
+        }
+        case 'cp': {
+          const rec = args.some(a => a.includes('r'));
+          const files = args.filter(a => !a.startsWith('-'));
+          if (files.length < 2) return 'cp: missing file operand';
+          const srcPath = normalizePath(files[0]);
+          const dstPath = normalizePath(files[1]);
+          const src = state.fs[srcPath];
+          if (!src) return `cp: cannot stat '${files[0]}': No such file or directory`;
+          if (src.type === 'dir' && !rec) return `cp: -r not specified; omitting directory '${files[0]}'`;
+          const pDir = dstPath.slice(0, dstPath.lastIndexOf('/')) || '/';
+          const name = dstPath.slice(dstPath.lastIndexOf('/') + 1);
+          state.fs[dstPath] = JSON.parse(JSON.stringify(src));
+          if (state.fs[pDir] && !state.fs[pDir].children.includes(name)) state.fs[pDir].children.push(name);
+          return '';
+        }
+        case 'mv': {
+          const files = args.filter(a => !a.startsWith('-'));
+          if (files.length < 2) return 'mv: missing file operand';
+          const srcPath = normalizePath(files[0]);
+          const dstPath = normalizePath(files[1]);
+          const src = state.fs[srcPath];
+          if (!src) return `mv: cannot stat '${files[0]}': No such file or directory`;
+          const oldP = srcPath.slice(0, srcPath.lastIndexOf('/')) || '/';
+          const oldName = srcPath.slice(srcPath.lastIndexOf('/') + 1);
+          const newP = dstPath.slice(0, dstPath.lastIndexOf('/')) || '/';
+          const newName = dstPath.slice(dstPath.lastIndexOf('/') + 1);
+          state.fs[dstPath] = src;
+          delete state.fs[srcPath];
+          if (state.fs[oldP]) state.fs[oldP].children = state.fs[oldP].children.filter(c => c !== oldName);
+          if (state.fs[newP] && !state.fs[newP].children.includes(newName)) state.fs[newP].children.push(newName);
+          return '';
+        }
+        case 'rm': {
+          const rec = args.some(a => a.includes('r'));
+          const files = args.filter(a => !a.startsWith('-'));
+          if (!files.length) return 'rm: missing operand';
+          const p = normalizePath(files[0]);
+          const node = state.fs[p];
+          if (!node) return `rm: cannot remove '${files[0]}': No such file or directory`;
+          if (node.type === 'dir' && !rec) return `rm: cannot remove '${files[0]}': Is a directory`;
+          const parent = p.slice(0, p.lastIndexOf('/')) || '/';
+          const name = p.slice(p.lastIndexOf('/') + 1);
+          delete state.fs[p];
+          if (state.fs[parent]) state.fs[parent].children = state.fs[parent].children.filter(c => c !== name);
+          return args.includes('-i') ? `rm: remove regular file '${files[0]}'? y (removed safely)` : '';
+        }
+        case 'rmdir': {
+          const t = args[0];
+          if (!t) return 'rmdir: missing operand';
+          const p = normalizePath(t);
+          const node = state.fs[p];
+          if (!node) return `rmdir: failed to remove '${t}': No such file or directory`;
+          if (node.type !== 'dir') return `rmdir: failed to remove '${t}': Not a directory`;
+          if (node.children.length > 0) return `rmdir: failed to remove '${t}': Directory not empty`;
+          const parent = p.slice(0, p.lastIndexOf('/')) || '/';
+          const name = p.slice(p.lastIndexOf('/') + 1);
+          delete state.fs[p];
+          if (state.fs[parent]) state.fs[parent].children = state.fs[parent].children.filter(c => c !== name);
+          return '';
+        }
+        case 'head':
+        case 'tail': {
+          let n = 10, file = null;
+          for (let i = 0; i < args.length; i++) {
+            if (args[i] === '-n' && args[i + 1]) { n = parseInt(args[++i], 10); }
+            else if (!args[i].startsWith('-')) file = args[i];
+          }
+          const content = stdin !== null ? stdin : (state.fs[normalizePath(file || '')]?.content);
+          if (content === undefined) return `${cmd}: cannot open '${file}': No such file or directory`;
+          const lines = content.split('\n');
+          return (cmd === 'head' ? lines.slice(0, n) : lines.slice(-n)).join('\n');
+        }
+        case 'wc': {
+          const file = args.find(a => !a.startsWith('-'));
+          const content = stdin !== null ? stdin : (state.fs[normalizePath(file || '')]?.content);
+          if (content === undefined) return `wc: ${file}: No such file or directory`;
+          const lines = content.split('\n').length;
+          return args.includes('-l') ? `${lines} ${file || ''}`.trim() : `${lines} ${content.split(/\s+/).length} ${content.length} ${file || ''}`.trim();
+        }
+        case 'find': {
+          const nameIdx = args.indexOf('-name');
+          const pat = nameIdx >= 0 ? args[nameIdx + 1] : '*';
+          const rx = new RegExp('^' + (pat || '*').replace(/\./g, '\\.').replace(/\*/g, '.*') + '$');
+          return Object.keys(state.fs).filter(p => p.startsWith(state.cwd) && rx.test(p.split('/').pop())).map(p => '.' + p.slice(state.cwd.length)).filter(Boolean).join('\n');
+        }
+        case 'grep': {
+          let icase = false, showNum = false, nonFlags = [];
+          for (const a of args) {
+            if (a.startsWith('-')) {
+              if (a.includes('i')) icase = true;
+              if (a.includes('n')) showNum = true;
+            } else nonFlags.push(a);
+          }
+          const pat = nonFlags[0] || '';
+          const file = nonFlags[1];
+          const content = stdin !== null ? stdin : state.fs[normalizePath(file || '')]?.content;
+          if (content === undefined) return `grep: ${file}: No such file or directory`;
+          const rx = new RegExp(pat, icase ? 'i' : '');
+          return content.split('\n').map((l, i) => ({ l, n: i + 1 })).filter(o => rx.test(o.l)).map(o => showNum ? `${o.n}:${o.l}` : o.l).join('\n');
+        }
+        case 'sort': {
+          const text = stdin || '';
+          const lines = text.split('\n').filter(Boolean);
+          const numeric = args.some(a => a.includes('n'));
+          const rev = args.some(a => a.includes('r'));
+          lines.sort((a, b) => numeric ? (parseFloat(a) - parseFloat(b)) : a.localeCompare(b));
+          if (rev) lines.reverse();
+          return lines.join('\n');
+        }
+        case 'uniq': {
+          const lines = (stdin || '').split('\n').filter(Boolean);
+          const count = args.includes('-c');
+          const out = [];
+          for (let i = 0; i < lines.length; i++) {
+            let c = 1;
+            while (i + 1 < lines.length && lines[i + 1] === lines[i]) { c++; i++; }
+            out.push(count ? `      ${c} ${lines[i]}` : lines[i]);
+          }
+          return out.join('\n');
+        }
+        case 'chmod': {
+          const mode = args[0];
+          const target = args[1];
+          const node = state.fs[normalizePath(target || '')];
+          if (!node) return `chmod: cannot access '${target}': No such file or directory`;
+          if (mode === '600') node.perms = '-rw-------';
+          else if (mode === '644') node.perms = '-rw-r--r--';
+          else if (mode === '755' || mode === '+x') node.perms = '-rwxr-xr-x';
+          return `mode of '${target}' changed to ${mode}`;
+        }
+        case 'chown': return `changed ownership of '${args[1] || 'file'}' to ${args[0] || 'neeraj'}`;
+        case 'useradd': return `[root] User '${args[0] || 'devuser'}' created successfully.`;
+        case 'usermod': return `[root] User updated with flags: ${args.join(' ')}`;
+        case 'passwd': return `Changing password for user ${args[0] || 'neeraj'}.\nall authentication tokens updated successfully.`;
+        case 'sudo': return `[sudo] password for neeraj: (authorized via wheel)\n` + runSingle(args.join(' '), null);
+        case 'dnf':
+          if (args[0] === 'search') return `==== Name Exactly Matched: ${args[1]} ====\nhttpd.x86_64 : Apache HTTP Server`;
+          if (args[0] === 'install') return `Dependencies resolved.\nInstalling: ${args.slice(1).join(' ')}\nComplete!`;
+          return `RHEL 9 DNF Package Manager: ${args.join(' ')}`;
+        case 'which': return `/usr/sbin/${args[0] || 'httpd'}`;
+        case 'ip': return `lo               UNKNOWN        127.0.0.1/8\nens160           UP             192.168.1.10/24`;
+        case 'ping': return `PING localhost (127.0.0.1) 56(84) bytes of data.\n64 bytes from localhost: icmp_seq=1 ttl=64 time=0.04 ms\n64 bytes from localhost: icmp_seq=2 ttl=64 time=0.03 ms\n--- localhost ping statistics --- 2 packets transmitted, 2 received, 0% packet loss`;
+        case 'curl': return `HTTP/1.1 200 OK\nServer: Apache/2.4.57 (Red Hat Enterprise Linux)\nContent-Type: text/html; charset=UTF-8`;
+        case 'ss': return `Netid State  Local Address:Port  Process\ntcp   LISTEN 0.0.0.0:22          users:(("sshd"))\ntcp   LISTEN 0.0.0.0:80          users:(("httpd"))`;
+        case 'firewall-cmd':
+          if (args.includes('--list-all')) return `public (active)\n  interfaces: ens160\n  services: cockpit dhcpv6-client http ssh`;
+          return 'success';
+        case 'systemctl':
+          if (args[0] === 'enable') return `Created symlink /etc/systemd/system/multi-user.target.wants/${args[args.length - 1]}.service.`;
+          return `● ${args[1] || 'httpd'}.service - The Apache HTTP Server\n   Active: active (running) since Fri 2027-01-01 18:00:00 IST`;
+        case 'journalctl': return `Jan 01 18:00:01 rhel9 systemd[1]: Starting The Apache HTTP Server...\nJan 01 18:00:01 rhel9 systemd[1]: Started The Apache HTTP Server.`;
+        case 'dmesg': return `[Fri Jan  1 17:59:50 2027] Linux version 5.14.0-rhel9.x86_64\n[Fri Jan  1 18:00:00 2027] SELinux: Initializing.`;
+        case 'getenforce': return 'Enforcing';
+        case 'setenforce': return `SELinux set to ${args[0] === '0' ? 'Permissive' : 'Enforcing'}`;
+        case 'ssh-keygen': return `Generating public/private ed25519 key pair.\nYour identification has been saved in /home/neeraj/.ssh/id_ed25519`;
+        case 'ssh': return `Connected to ${args[0] || 'rhel9.local'} (Simulated SSH session ready).`;
+        case 'ps': return `USER       PID %CPU %MEM COMMAND\nroot         1  0.0  0.2 /usr/lib/systemd/systemd\napache    1042  0.1  0.4 /usr/sbin/httpd -DFOREGROUND\nneeraj    1290  0.0  0.1 -bash`;
+        case 'free': return `              total        used        free      shared  buff/cache   available\nMem:          7.6Gi       1.2Gi       5.1Gi        32Mi       1.3Gi       6.1Gi\nSwap:         2.0Gi          0B       2.0Gi`;
+        case 'df': return `Filesystem      Size  Used Avail Use% Mounted on\n/dev/sda1        40G   8.2G   32G  21% /`;
+        case 'tar':
+          if (args[0]?.includes('t')) return `Documents/\nDocuments/notes.txt\nDocuments/server.log\nDocuments/fruits.txt`;
+          return `Created archive ${args[1] || 'backup.tar.gz'} successfully.`;
+        case 'crontab': return `0 2 * * * /home/neeraj/backup.sh`;
+        case 'lsblk': return `NAME   FSTYPE LABEL UUID\nsda1   xfs    root  rhel9-root\nsdb1   xfs    data  data-01`;
+        case 'git':
+          if (args[0] === 'init') return `Initialized empty Git repository in ${state.cwd}/.git/`;
+          if (args[0] === 'status') return `On branch main\nnothing to commit, working tree clean`;
+          return `git ${args.join(' ')} done.`;
+        case 'docker':
+          return `CONTAINER ID   IMAGE     STATUS         PORTS                  NAMES\na1b2c3d4e5f6   nginx     Up 2 hours     0.0.0.0:8080->80/tcp   web-lab`;
+        case 'vim':
+        case 'nano':
+        case 'less':
+          return `[Simulated ${cmd}] Previewing ${args[0] || 'file'}. Use cat / head / tail in this web terminal.`;
+        default:
+          return `bash: ${cmd}: command not found...`;
+      }
+    }
+
+    // --- UI Rendering ---
+    function renderSidebar() {
+      const container = document.getElementById('sidebar-episodes-list');
+      const revOnly = document.getElementById('sidebar-revision-only').checked;
+      container.innerHTML = '';
+      const seasons = [
+        { num: 1, name: 'Season 1: Linux Basics (Expanded)' },
+        { num: 2, name: 'Season 2: Users, Perms & DNF' },
+        { num: 3, name: 'Season 3: Servers & Networking' },
+        { num: 4, name: 'Season 4: Storage, Git & Docker' }
+      ];
+      for (const s of seasons) {
+        const eps = EPISODES.filter(e => e.season === s.num && (!revOnly || state.bookmarks[e.id]));
+        if (!eps.length) continue;
+        const sec = document.createElement('div');
+        sec.innerHTML = `<h3 class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5 px-1">${s.name}</h3>`;
+        const list = document.createElement('div');
+        list.className = 'space-y-1';
+        for (const ep of eps) {
+          const isCurrent = ep.id === state.currentEp;
+          const isDone = !!state.completedEps[ep.id];
+          const isBook = !!state.bookmarks[ep.id];
+          const btn = document.createElement('button');
+          btn.className = `w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition border ${isCurrent ? 'bg-emerald-500/15 border-emerald-500/50 text-white' : 'bg-slate-900/60 border-slate-800/80 text-slate-300 hover:bg-slate-800'}`;
+          btn.innerHTML = `
+            <span class="truncate"><span class="font-mono text-slate-500 mr-1">${String(ep.id).padStart(2, '0')}</span> ${ep.title}</span>
+            <span class="flex items-center gap-1 shrink-0">${isBook ? '⭐' : ''}${isDone ? '<span class="text-emerald-400">✓</span>' : ''}</span>
+          `;
+          btn.onclick = () => {
+            state.currentEp = ep.id;
+            saveState();
+            renderMissionTab();
+            renderInterviewTab();
+            renderSidebar();
+            closeSidebar();
+          };
+          list.appendChild(btn);
+        }
+        sec.appendChild(list);
+        container.appendChild(sec);
+      }
+    }
+
+    function renderMissionTab() {
+      const ep = EPISODES.find(e => e.id === state.currentEp) || EPISODES[0];
+      const isBook = !!state.bookmarks[ep.id];
+      const isDone = !!state.completedEps[ep.id];
+      const el = document.getElementById('tab-mission');
+
+      let tasksHtml = ep.tasks.map((t, i) => {
+        const done = !!state.completedTasks[`${ep.id}-${i}`];
+        return `
+          <div class="p-3 rounded-xl border ${done ? 'bg-emerald-950/30 border-emerald-500/40' : 'bg-[#141c26] border-slate-700/80'} space-y-1.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="text-xs sm:text-[13px] ${done ? 'text-emerald-300 line-through' : 'text-slate-100'} font-medium">
+                ${done ? '✅' : '⬜'} ${t.text}
+              </div>
+              <span class="shrink-0 font-mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">+${t.xp} XP</span>
+            </div>
+            ${!done ? `
+              <div class="flex items-center gap-2 pt-0.5">
+                <button onclick="document.getElementById('hint-${ep.id}-${i}').classList.toggle('hidden')" class="text-[11px] text-amber-400 hover:underline font-medium">💡 Hint (Hinglish)</button>
+              </div>
+              <div id="hint-${ep.id}-${i}" class="hidden text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5 font-mono">${t.hint}</div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const bossDone = !!state.completedTasks[`${ep.id}-boss`];
+      const bossHtml = `
+        <div class="p-3.5 rounded-xl border ${bossDone ? 'bg-emerald-950/30 border-emerald-500/40' : 'bg-[#171d29] border-amber-500/40'} space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-400">⚔️ Boss Challenge</span>
+            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">+${ep.boss.xp} XP</span>
+          </div>
+          <p class="text-xs text-slate-200">${ep.boss.q}</p>
+          <div class="grid grid-cols-1 gap-1.5">
+            ${ep.boss.options.map((opt, oi) => `
+              <button data-boss-opt="${oi}" class="boss-opt-btn text-left px-3 py-1.5 rounded-lg text-xs border transition ${bossDone && oi === ep.boss.answer ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200' : 'bg-slate-900 border-slate-700 hover:border-amber-400 text-slate-200'}">${opt}</button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      const englishCard = isDone ? `
+        <div class="p-3.5 rounded-xl bg-gradient-to-br from-emerald-950/70 to-teal-950/40 border border-emerald-400/50 space-y-2 animate-in">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-300">🗣️ Say It in English (Interview Practice)</span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300">🏆 ${ep.badge}</span>
+          </div>
+          <p class="text-xs sm:text-[13px] text-white italic">"${ep.english}"</p>
+          ${ep.id < 28 ? `<button id="next-ep-btn" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition">Next Episode (${ep.id + 1}) →</button>` : `<div class="text-xs font-bold text-amber-300">🎉 You completed all 28 Episodes!</div>`}
+        </div>
+      ` : '';
+
+      el.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Season ${ep.season} • Ep ${String(ep.id).padStart(2,'0')}</span>
+              ${isDone ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Completed</span>' : ''}
+            </div>
+            <h2 class="text-base sm:text-lg font-bold text-white">${ep.title}</h2>
+          </div>
+          <button id="bookmark-ep-btn" class="px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${isBook ? 'bg-amber-500/20 border-amber-400/50 text-amber-300' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-amber-300'}">
+            ${isBook ? '⭐ Saved' : '☆ Revision'}
+          </button>
+        </div>
+        <p class="text-xs sm:text-[13px] text-slate-300 leading-relaxed bg-slate-900/60 border border-slate-800 rounded-xl p-3">${ep.summary}</p>
+        ${ep.flags && ep.flags.length ? `
+          <div class="flex flex-wrap gap-2">
+            ${ep.flags.map(f => `<div class="text-[11px] px-2.5 py-1 rounded-lg bg-[#121c24] border border-teal-500/30 text-teal-200"><span class="font-mono font-bold text-teal-300">${f.flag}</span> — ${f.desc}</div>`).join('')}
+          </div>
+        ` : ''}
+        <div class="space-y-2.5">${tasksHtml}</div>
+        ${bossHtml}
+        ${englishCard}
+      `;
+
+      document.getElementById('bookmark-ep-btn').onclick = () => {
+        state.bookmarks[ep.id] = !state.bookmarks[ep.id];
+        saveState(); updateHeader(); renderMissionTab(); renderSidebar();
+      };
+      el.querySelectorAll('.boss-opt-btn').forEach(btn => {
+        btn.onclick = () => {
+          const oi = parseInt(btn.dataset.bossOpt, 10);
+          if (state.completedTasks[`${ep.id}-boss`]) return;
+          if (oi === ep.boss.answer) {
+            state.completedTasks[`${ep.id}-boss`] = true;
+            addXP(ep.boss.xp, 'Boss Cleared!');
+            checkEpisodeCompletion(ep);
+            renderMissionTab();
+            renderSidebar();
+          } else {
+            showToast('Not quite right — try again!', 'red');
+          }
+        };
+      });
+      const nextBtn = document.getElementById('next-ep-btn');
+      if (nextBtn) nextBtn.onclick = () => {
+        state.currentEp = ep.id + 1;
+        saveState(); renderMissionTab(); renderInterviewTab(); renderSidebar();
+      };
+    }
+
+    function renderExplorer() {
+      const p = explorerPath;
+      document.getElementById('explorer-path').textContent = p;
+      const showHidden = document.getElementById('show-hidden-toggle').checked;
+      const node = state.fs[p] || state.fs['/home/neeraj'];
+      const grid = document.getElementById('explorer-grid');
+      const empty = document.getElementById('explorer-empty');
+      grid.innerHTML = '';
+      const items = (node.children || []).filter(c => showHidden || !c.startsWith('.'));
+      if (!items.length) { empty.classList.remove('hidden'); return; }
+      empty.classList.add('hidden');
+      items.forEach(name => {
+        const full = (p === '/' ? '' : p) + '/' + name;
+        const child = state.fs[full];
+        const isDir = child && child.type === 'dir';
+        const card = document.createElement('button');
+        card.className = 'text-left p-2.5 rounded-xl bg-[#141c26] hover:bg-slate-800 border border-slate-700/70 transition flex items-center gap-2';
+        card.innerHTML = `
+          <span class="text-lg">${isDir ? '📁' : '📄'}</span>
+          <div class="min-w-0">
+            <div class="text-xs font-mono text-slate-100 truncate">${name}</div>
+            <div class="text-[10px] font-mono text-slate-500">${child ? child.perms : ''}</div>
+          </div>
+        `;
+        card.onclick = () => {
+          if (isDir) { explorerPath = full; renderExplorer(); }
+          else { showToast(`Use "cat ${name}" in terminal to read`, 'emerald'); }
+        };
+        grid.appendChild(card);
+      });
+    }
+
+    function renderCheatSheet() {
+      const list = document.getElementById('cheatsheet-list');
+      const doneEps = EPISODES.filter(e => state.completedEps[e.id]);
+      if (!doneEps.length) {
+        list.innerHTML = '<div class="text-xs text-slate-500 bg-slate-900/50 border border-slate-800 rounded-xl p-4 text-center">Complete an episode to unlock its commands here!</div>';
+        return;
+      }
+      list.innerHTML = doneEps.map(ep => `
+        <div class="p-3 rounded-xl bg-[#141c26] border border-slate-800">
+          <div class="text-xs font-bold text-emerald-400 mb-1">Ep ${String(ep.id).padStart(2,'0')}: ${ep.title}</div>
+          <div class="flex flex-wrap gap-1.5">
+            ${ep.flags.map(f => `<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200">${f.flag}</span>`).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderInterviewTab() {
+      const ep = EPISODES.find(e => e.id === state.currentEp) || EPISODES[0];
+      const qaBox = document.getElementById('interview-qa-container');
+      qaBox.innerHTML = `<h3 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-2">Interview Q&amp;A — Ep ${String(ep.id).padStart(2,'0')}: ${ep.title}</h3>` +
+        ep.qa.map((item, idx) => `
+          <details class="group bg-[#141c26] border border-slate-700/80 rounded-xl p-3">
+            <summary class="text-xs font-semibold text-white cursor-pointer list-none flex justify-between items-center">
+              <span>${item.q}</span>
+              <span class="text-emerald-400 group-open:rotate-180 transition">▾</span>
+            </summary>
+            <p class="text-xs text-slate-300 mt-2 pt-2 border-t border-slate-800">${item.a}</p>
+          </details>
+        `).join('');
+
+      const docBox = document.getElementById('error-doctor-container');
+      docBox.innerHTML = ERROR_DRILLS.map(d => {
+        const solved = !!state.solvedDrills[d.id];
+        return `
+          <div class="p-3 rounded-xl border ${solved ? 'bg-emerald-950/30 border-emerald-500/40' : 'bg-[#171c26] border-slate-700'} space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-100">${d.title}</span>
+              <span class="text-[10px] font-mono ${solved ? 'text-emerald-400' : 'text-amber-300'}">${solved ? 'FIXED ✅' : '+100 XP'}</span>
+            </div>
+            <div class="text-[11px] font-mono text-red-300 bg-black/50 border border-red-500/30 rounded-lg px-2.5 py-1.5">${d.error}</div>
+            <p class="text-[11px] text-slate-300">${d.prompt}</p>
+            <div class="flex flex-wrap gap-1.5">
+              ${d.options.map((opt, oi) => `
+                <button data-drill="${d.id}" data-opt="${oi}" class="drill-btn px-2.5 py-1 rounded-lg font-mono text-[11px] border transition ${solved && oi === d.answer ? 'bg-emerald-600/30 border-emerald-400 text-emerald-200' : 'bg-slate-900 border-slate-700 hover:border-amber-400 text-slate-200'}">${opt}</button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      docBox.querySelectorAll('.drill-btn').forEach(btn => {
+        btn.onclick = () => {
+          const drill = ERROR_DRILLS.find(x => x.id === btn.dataset.drill);
+          if (!drill || state.solvedDrills[drill.id]) return;
+          if (parseInt(btn.dataset.opt, 10) === drill.answer) {
+            state.solvedDrills[drill.id] = true;
+            addXP(100, 'Error Fixed!');
+            renderInterviewTab();
+          } else {
+            showToast('Wrong fix — check the RHEL 9 error again!', 'red');
+          }
+        };
+      });
+    }
+
+    // --- Drawer & Tabs Controls ---
+    function openSidebar() {
+      document.getElementById('sidebar-overlay').classList.remove('hidden');
+      document.getElementById('episode-sidebar').classList.remove('-translate-x-full');
+    }
+    function closeSidebar() {
+      document.getElementById('sidebar-overlay').classList.add('hidden');
+      document.getElementById('episode-sidebar').classList.add('-translate-x-full');
+    }
+
+    document.getElementById('open-sidebar-btn').onclick = openSidebar;
+    document.getElementById('close-sidebar-btn').onclick = closeSidebar;
+    document.getElementById('sidebar-overlay').onclick = closeSidebar;
+    document.getElementById('sidebar-revision-only').onchange = renderSidebar;
+    document.getElementById('revision-filter-btn').onclick = () => {
+      document.getElementById('sidebar-revision-only').checked = true;
+      renderSidebar(); openSidebar();
+    };
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.className = 'tab-btn flex-1 min-w-[110px] py-2.5 px-2 text-xs font-semibold border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition';
+        });
+        btn.className = 'tab-btn flex-1 min-w-[110px] py-2.5 px-2 text-xs font-semibold border-b-2 border-emerald-400 text-emerald-400 bg-emerald-500/5 transition';
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${activeTab}`).classList.remove('hidden');
+        if (activeTab === 'files') renderExplorer();
+        if (activeTab === 'cheatsheet') renderCheatSheet();
+      };
+    });
+
+    document.getElementById('show-hidden-toggle').onchange = renderExplorer;
+    document.getElementById('explorer-toggle-root').onclick = () => { explorerPath = '/home/neeraj'; renderExplorer(); };
+    document.getElementById('clear-term-btn').onclick = () => { document.getElementById('terminal-output').innerHTML = ''; };
+
+    // Reset Modal
+    document.getElementById('reset-progress-btn').onclick = () => {
+      const m = document.getElementById('reset-modal'); m.classList.remove('hidden'); m.classList.add('flex');
+    };
+    document.getElementById('cancel-reset-btn').onclick = () => {
+      const m = document.getElementById('reset-modal'); m.classList.add('hidden'); m.classList.remove('flex');
+    };
+    document.getElementById('confirm-reset-btn').onclick = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state = defaultState();
+      explorerPath = '/home/neeraj';
+      document.getElementById('reset-modal').classList.add('hidden');
+      document.getElementById('reset-modal').classList.remove('flex');
+      document.getElementById('terminal-output').innerHTML = '';
+      bootWelcome();
+      updateHeader(); updatePrompt(); renderSidebar(); renderMissionTab(); renderExplorer(); renderCheatSheet(); renderInterviewTab();
+      showToast('Progress reset to fresh RHEL 9 Lab', 'amber');
+    };
+
+    // Terminal Input Events (Enter, Up/Down History, Tab Autocomplete, Ctrl+L, Ctrl+C)
+    const input = document.getElementById('terminal-input');
+    const COMMANDS = ['whoami','pwd','ls','cd','mkdir','touch','clear','echo','cat','cp','mv','rm','rmdir','history','head','tail','wc','find','grep','sort','uniq','chmod','chown','id','groups','useradd','usermod','passwd','sudo','dnf','which','ip','ping','curl','ss','firewall-cmd','systemctl','journalctl','dmesg','getenforce','setenforce','ssh','ssh-keygen','ps','free','df','tar','crontab','lsblk','git','docker'];
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const val = input.value;
+        input.value = '';
+        executeCommand(val);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (historyIndex > 0) { historyIndex--; input.value = state.history[historyIndex] || ''; }
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (historyIndex < state.history.length - 1) { historyIndex++; input.value = state.history[historyIndex] || ''; }
+        else { historyIndex = state.history.length; input.value = ''; }
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const val = input.value;
+        const parts = val.split(' ');
+        const last = parts[parts.length - 1];
+        if (parts.length === 1) {
+          const match = COMMANDS.find(c => c.startsWith(last));
+          if (match) input.value = match + ' ';
+        } else {
+          const children = state.fs[state.cwd]?.children || [];
+          const match = children.find(c => c.startsWith(last));
+          if (match) { parts[parts.length - 1] = match; input.value = parts.join(' '); }
+        }
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        document.getElementById('terminal-output').innerHTML = '';
+      } else if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        printLine(`[neeraj@rhel9 ${shortPath(state.cwd)}]$ ${input.value}^C`, 'text-slate-500');
+        input.value = '';
+      }
+    });
+
+    document.getElementById('terminal-output').addEventListener('click', () => input.focus());
+
+    function bootWelcome() {
+      printLine('=================================================', 'text-emerald-500');
+      printLine('  Linux Zero-to-Hero Lab — RHEL 9 Edition', 'text-white font-bold');
+      printLine('  Player: Neeraj  |  Type commands to earn XP!', 'text-emerald-400');
+      printLine('=================================================', 'text-emerald-500');
+      printLine('Tip: Use Tab for autocomplete, ↑/↓ for history, Ctrl+L to clear.\n', 'text-slate-400');
+    }
+
+    // Init
+    bootWelcome();
+    updateHeader();
+    updatePrompt();
+    renderSidebar();
+    renderMissionTab();
+    renderExplorer();
+    renderCheatSheet();
+    renderInterviewTab();
+  })();
+  </script>
+</body>
+</html>
